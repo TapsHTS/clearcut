@@ -723,7 +723,7 @@
 
 <!-- AI Background Removal Library -->
 <script type="module">
-  import imglyRemoveBackground from 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm';
+  import { removeBackground } from 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm';
 
   // ── STATE ──
   let originalBlob = null;
@@ -769,7 +769,7 @@
     updateProgress(5, 'Chargement du modèle IA…');
 
     try {
-      const result = await imglyRemoveBackground(file, {
+      const result = await removeBackground(file, {
         progress: (key, current, total) => {
           if (key === 'fetch:model') {
             updateStep(1);
