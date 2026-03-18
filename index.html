@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClearCut — Suppression de fond IA</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #08080b;
+    --surface: #111116;
+    --surface-2: #18181f;
+    --surface-3: #222230;
+    --border: #2a2a38;
+    --accent: #635bff;
+    --accent-light: #8b83ff;
+    --accent-glow: rgba(99, 91, 255, 0.25);
+    --accent-soft: rgba(99, 91, 255, 0.08);
+    --green: #3ecf8e;
+    --green-glow: rgba(62, 207, 142, 0.2);
+    --text: #ededf0;
+    --text-2: #a0a0b8;
+    --text-3: #65657a;
+    --danger: #ef4444;
+    --white: #ffffff;
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Outfit', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ═══ AMBIENT BG ═══ */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .ambient::before {
+    content: '';
+    position: absolute;
+    width: 600px; height: 600px;
+    top: -200px; left: 50%;
+    transform: translateX(-50%);
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    filter: blur(80px);
+    animation: ambientPulse 8s ease-in-out infinite;
+  }
+  @keyframes ambientPulse {
+    0%, 100% { opacity: 0.4; transform: translateX(-50%) scale(1); }
+    50% { opacity: 0.7; transform: translateX(-50%) scale(1.15); }
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ═══ HEADER ═══ */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 0;
+    animation: fadeIn 0.5s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .logo {
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-mark {
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-light));
+    display: grid;
+    place-items: center;
+    box-shadow: 0 4px 16px var(--accent-glow);
+  }
+  .logo-mark svg { display: block; }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 100px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+  .tag-ai {
+    background: var(--accent-soft);
+    color: var(--accent-light);
+    border: 1px solid rgba(99, 91, 255, 0.2);
+  }
+  .tag-local {
+    background: var(--green-glow);
+    color: var(--green);
+    border: 1px solid rgba(62, 207, 142, 0.2);
+  }
+
+  /* ═══ HERO / UPLOAD ═══ */
+  .hero {
+    text-align: center;
+    padding: 60px 0 40px;
+    animation: heroIn 0.7s ease 0.1s both;
+  }
+  @keyframes heroIn {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .hero h1 {
+    font-size: clamp(36px, 5vw, 56px);
+    font-weight: 900;
+    letter-spacing: -2px;
+    line-height: 1.1;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, var(--text) 40%, var(--accent-light));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .hero p {
+    font-size: 17px;
+    color: var(--text-2);
+    max-width: 480px;
+    margin: 0 auto 40px;
+    font-weight: 400;
+    line-height: 1.6;
+  }
+
+  .dropzone {
+    max-width: 620px;
+    margin: 0 auto;
+    border: 2px dashed var(--border);
+    border-radius: 20px;
+    padding: 52px 40px;
+    cursor: pointer;
+    transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+  .dropzone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--accent-soft), transparent);
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 40px var(--accent-glow);
+  }
+  .dropzone:hover::before, .dropzone.dragover::before { opacity: 1; }
+
+  .dz-content { position: relative; z-index: 1; }
+
+  .dz-icon {
+    width: 64px; height: 64px;
+    margin: 0 auto 20px;
+    border-radius: 18px;
+    background: var(--surface-2);
+    display: grid;
+    place-items: center;
+    transition: all 0.4s ease;
+    border: 1px solid var(--border);
+  }
+  .dropzone:hover .dz-icon {
+    background: var(--accent);
+    border-color: var(--accent);
+    transform: scale(1.06) rotate(-4deg);
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+  .dropzone:hover .dz-icon svg { stroke: white; }
+
+  .dz-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .dz-sub {
+    font-size: 14px;
+    color: var(--text-3);
+    margin-bottom: 20px;
+  }
+
+  .dz-or {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  .dz-or span { font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: 1px; }
+  .dz-or::before, .dz-or::after {
+    content: ''; flex: 0 0 40px; height: 1px; background: var(--border);
+  }
+
+  .btn-upload {
+    font-family: 'Outfit', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 13px 32px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), var(--accent-light));
+    color: white;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 16px var(--accent-glow);
+  }
+  .btn-upload:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 24px var(--accent-glow);
+  }
+
+  .dz-formats {
+    margin-top: 20px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  #fileInput { display: none; }
+
+  /* ═══ WORKSPACE ═══ */
+  .workspace {
+    display: none;
+    padding-bottom: 60px;
+    animation: fadeUp 0.5s ease;
+  }
+  .workspace.active { display: block; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ═══ LOADING STATE ═══ */
+  .loading-screen {
+    display: none;
+    text-align: center;
+    padding: 80px 0;
+  }
+  .loading-screen.active { display: block; }
+
+  .loader-ring {
+    width: 72px; height: 72px;
+    margin: 0 auto 28px;
+    position: relative;
+  }
+  .loader-ring svg {
+    width: 100%; height: 100%;
+    animation: loaderSpin 1.2s linear infinite;
+  }
+  @keyframes loaderSpin { to { transform: rotate(360deg); } }
+
+  .loading-title {
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .loading-sub {
+    font-size: 14px;
+    color: var(--text-3);
+    margin-bottom: 24px;
+    line-height: 1.5;
+  }
+
+  .progress-track {
+    max-width: 360px;
+    margin: 0 auto;
+    height: 4px;
+    background: var(--surface-2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-light));
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+
+  .progress-pct {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: var(--text-2);
+    margin-top: 12px;
+  }
+
+  .loading-steps {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    margin-top: 32px;
+    flex-wrap: wrap;
+  }
+  .step-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-3);
+    transition: color 0.3s;
+  }
+  .step-item.active { color: var(--accent-light); }
+  .step-item.done { color: var(--green); }
+  .step-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--surface-3);
+    transition: all 0.3s;
+  }
+  .step-item.active .step-dot { background: var(--accent); animation: pulse 1.4s infinite; }
+  .step-item.done .step-dot { background: var(--green); }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--accent-glow); }
+    50% { opacity: 0.8; box-shadow: 0 0 0 6px transparent; }
+  }
+
+  /* ═══ RESULT VIEW ═══ */
+  .result-view { display: none; }
+  .result-view.active { display: block; animation: fadeUp 0.5s ease; }
+
+  /* Comparison slider */
+  .comparison-container {
+    position: relative;
+    max-width: 800px;
+    margin: 0 auto 28px;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: col-resize;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .comparison-img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .comparison-overlay {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .comparison-overlay img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .comparison-slider-line {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 3px;
+    background: white;
+    box-shadow: 0 0 12px rgba(0,0,0,0.5);
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  .comparison-handle {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 40px; height: 40px;
+    background: white;
+    border-radius: 50%;
+    z-index: 6;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+    pointer-events: none;
+  }
+  .comparison-handle svg { display: block; }
+
+  .comparison-labels {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    z-index: 7;
+    pointer-events: none;
+  }
+
+  .comp-label {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(8px);
+    color: white;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+
+  /* Checkerboard for result side */
+  .checker-bg {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(45deg, #1a1a24 25%, transparent 25%),
+      linear-gradient(-45deg, #1a1a24 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1a1a24 75%),
+      linear-gradient(-45deg, transparent 75%, #1a1a24 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    z-index: 0;
+  }
+
+  /* BG Options */
+  .bg-options {
+    max-width: 800px;
+    margin: 0 auto 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    background: var(--surface);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .bg-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-3);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+  }
+
+  .bg-swatches {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .bg-swatch {
+    width: 30px; height: 30px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .bg-swatch:hover { transform: scale(1.1); }
+  .bg-swatch.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+
+  .bg-swatch.checker {
+    background-image:
+      linear-gradient(45deg, #ccc 25%, transparent 25%),
+      linear-gradient(-45deg, #ccc 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #ccc 75%),
+      linear-gradient(-45deg, transparent 75%, #ccc 75%);
+    background-size: 8px 8px;
+    background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+    background-color: white;
+  }
+
+  .bg-custom-wrap {
+    position: relative;
+  }
+  .bg-custom-wrap input[type="color"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Action bar */
+  .action-bar {
+    max-width: 800px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .action-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .img-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text-3);
+    padding: 6px 12px;
+    background: var(--surface);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+  }
+
+  .btn {
+    font-family: 'Outfit', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 11px 24px;
+    border-radius: 11px;
+    border: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.25s ease;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-light));
+    color: white;
+    box-shadow: 0 4px 16px var(--accent-glow);
+  }
+  .btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 24px var(--accent-glow);
+  }
+
+  .btn-outline {
+    background: transparent;
+    color: var(--text-2);
+    border: 1px solid var(--border);
+  }
+  .btn-outline:hover {
+    border-color: var(--text-3);
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  /* ═══ CANVAS (hidden, for processing) ═══ */
+  .hidden-canvases { display: none; }
+
+  /* ═══ RESPONSIVE ═══ */
+  @media (max-width: 640px) {
+    .hero { padding: 36px 0 28px; }
+    .hero h1 { font-size: 32px; letter-spacing: -1px; }
+    .dropzone { padding: 36px 24px; }
+    .loading-steps { flex-direction: column; align-items: center; }
+    .action-bar { flex-direction: column; align-items: stretch; text-align: center; }
+    .action-left { justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient"></div>
+
+<div class="app">
+  <header>
+    <div class="logo">
+      <div class="logo-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round">
+          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/>
+        </svg>
+      </div>
+      ClearCut
+    </div>
+    <div class="header-right">
+      <span class="tag tag-ai">IA · Deep Learning</span>
+      <span class="tag tag-local">100% Local</span>
+    </div>
+  </header>
+
+  <!-- ═══ HERO / UPLOAD ═══ -->
+  <section class="hero" id="heroSection">
+    <h1>Supprimez le fond<br>en un clic</h1>
+    <p>Intelligence artificielle directement dans votre navigateur. Aucune donnée envoyée. Résultats en qualité 4K.</p>
+
+    <div class="dropzone" id="dropzone">
+      <div class="dz-content">
+        <div class="dz-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#635bff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <polyline points="21 15 16 10 5 21"/>
+          </svg>
+        </div>
+        <div class="dz-title">Déposez votre image ici</div>
+        <div class="dz-sub">ou</div>
+        <button class="btn-upload" onclick="event.stopPropagation(); document.getElementById('fileInput').click();">Choisir un fichier</button>
+        <div class="dz-formats">PNG, JPG, WEBP — jusqu'à 4K (3840×2160)</div>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*">
+  </section>
+
+  <!-- ═══ WORKSPACE ═══ -->
+  <section class="workspace" id="workspace">
+
+    <!-- Loading State -->
+    <div class="loading-screen" id="loadingScreen">
+      <div class="loader-ring">
+        <svg viewBox="0 0 72 72" fill="none">
+          <circle cx="36" cy="36" r="30" stroke="#222230" stroke-width="5"/>
+          <path d="M36 6 a30 30 0 0 1 30 30" stroke="url(#loaderGrad)" stroke-width="5" stroke-linecap="round"/>
+          <defs><linearGradient id="loaderGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#635bff"/><stop offset="100%" stop-color="#8b83ff"/></linearGradient></defs>
+        </svg>
+      </div>
+      <div class="loading-title">Analyse en cours…</div>
+      <div class="loading-sub" id="loadingMsg">Chargement du modèle d'intelligence artificielle</div>
+
+      <div class="progress-track">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="progress-pct" id="progressPct">0 %</div>
+
+      <div class="loading-steps">
+        <div class="step-item active" id="step1"><span class="step-dot"></span>Chargement modèle</div>
+        <div class="step-item" id="step2"><span class="step-dot"></span>Segmentation</div>
+        <div class="step-item" id="step3"><span class="step-dot"></span>Affinage contours</div>
+        <div class="step-item" id="step4"><span class="step-dot"></span>Rendu final</div>
+      </div>
+    </div>
+
+    <!-- Result View -->
+    <div class="result-view" id="resultView">
+
+      <!-- Comparison slider -->
+      <div class="comparison-container" id="comparisonContainer">
+        <div class="checker-bg"></div>
+        <img class="comparison-img" id="resultDisplay" alt="Result">
+        <div class="comparison-overlay" id="compOverlay">
+          <img id="originalDisplay" alt="Original">
+        </div>
+        <div class="comparison-slider-line" id="sliderLine"></div>
+        <div class="comparison-handle" id="sliderHandle">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2.5" stroke-linecap="round"><polyline points="8 4 4 8 8 12"/><polyline points="16 4 20 8 16 12"/></svg>
+        </div>
+        <div class="comparison-labels">
+          <span class="comp-label">Original</span>
+          <span class="comp-label">Résultat</span>
+        </div>
+      </div>
+
+      <!-- BG Options -->
+      <div class="bg-options">
+        <span class="bg-label">Fond :</span>
+        <div class="bg-swatches">
+          <div class="bg-swatch checker active" data-bg="transparent" onclick="setBg('transparent', this)" title="Transparent"></div>
+          <div class="bg-swatch" style="background:#ffffff" data-bg="#ffffff" onclick="setBg('#ffffff', this)" title="Blanc"></div>
+          <div class="bg-swatch" style="background:#000000" data-bg="#000000" onclick="setBg('#000000', this)" title="Noir"></div>
+          <div class="bg-swatch" style="background:#ef4444" data-bg="#ef4444" onclick="setBg('#ef4444', this)" title="Rouge"></div>
+          <div class="bg-swatch" style="background:#3b82f6" data-bg="#3b82f6" onclick="setBg('#3b82f6', this)" title="Bleu"></div>
+          <div class="bg-swatch" style="background:#22c55e" data-bg="#22c55e" onclick="setBg('#22c55e', this)" title="Vert"></div>
+          <div class="bg-custom-wrap">
+            <div class="bg-swatch" id="customColorSwatch" style="background: linear-gradient(135deg, #f97316, #ec4899)" title="Personnalisé">
+              <input type="color" id="customBgColor" value="#f97316" onchange="setCustomBg(this.value)">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="action-bar">
+        <div class="action-left">
+          <span class="img-meta" id="resultMeta">—</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline" onclick="resetAll()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            Nouvelle image
+          </button>
+          <button class="btn btn-primary" id="downloadBtn" onclick="downloadResult()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Télécharger HD
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Hidden processing canvases -->
+<div class="hidden-canvases">
+  <canvas id="processCanvas"></canvas>
+  <canvas id="exportCanvas"></canvas>
+</div>
+
+<!-- AI Background Removal Library -->
+<script type="module">
+  import imglyRemoveBackground from 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm';
+
+  // ── STATE ──
+  let originalBlob = null;
+  let resultBlob = null;
+  let resultBlobTransparent = null;
+  let currentBg = 'transparent';
+  let sliderPos = 0.5;
+  let isDragging = false;
+
+  const heroSection = document.getElementById('heroSection');
+  const workspace = document.getElementById('workspace');
+  const loadingScreen = document.getElementById('loadingScreen');
+  const resultView = document.getElementById('resultView');
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const progressBar = document.getElementById('progressBar');
+  const progressPct = document.getElementById('progressPct');
+  const loadingMsg = document.getElementById('loadingMsg');
+
+  // ── DRAG & DROP ──
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+  // ── HANDLE FILE ──
+  async function handleFile(file) {
+    if (!file.type.startsWith('image/')) return;
+    originalBlob = file;
+
+    // Switch to workspace
+    heroSection.style.display = 'none';
+    workspace.classList.add('active');
+    loadingScreen.classList.add('active');
+    resultView.classList.remove('active');
+
+    updateStep(1);
+    updateProgress(5, 'Chargement du modèle IA…');
+
+    try {
+      const result = await imglyRemoveBackground(file, {
+        progress: (key, current, total) => {
+          if (key === 'fetch:model') {
+            updateStep(1);
+            const pct = total > 0 ? Math.round((current / total) * 40) : 10;
+            updateProgress(Math.max(5, pct), 'Téléchargement du modèle IA…');
+          }
+          if (key === 'compute:inference') {
+            updateStep(2);
+            const pct = total > 0 ? 40 + Math.round((current / total) * 40) : 60;
+            updateProgress(pct, 'Segmentation de l\'image…');
+          }
+          if (key === 'compute:postprocess') {
+            updateStep(3);
+            updateProgress(85, 'Affinage des contours…');
+          }
+        },
+        output: { format: 'image/png' }
+      });
+
+      updateStep(4);
+      updateProgress(95, 'Rendu final…');
+
+      resultBlobTransparent = result;
+      resultBlob = result;
+
+      await showResult();
+
+      updateProgress(100, 'Terminé !');
+      setTimeout(() => {
+        loadingScreen.classList.remove('active');
+        resultView.classList.add('active');
+      }, 300);
+
+    } catch (err) {
+      console.error('BG removal error:', err);
+      loadingMsg.textContent = 'Erreur : ' + (err.message || 'Impossible de traiter l\'image.');
+      progressBar.style.background = 'var(--danger)';
+    }
+  }
+
+  function updateProgress(pct, msg) {
+    progressBar.style.width = pct + '%';
+    progressPct.textContent = pct + ' %';
+    if (msg) loadingMsg.textContent = msg;
+  }
+
+  function updateStep(n) {
+    for (let i = 1; i <= 4; i++) {
+      const el = document.getElementById('step' + i);
+      el.classList.remove('active', 'done');
+      if (i < n) el.classList.add('done');
+      if (i === n) el.classList.add('active');
+    }
+  }
+
+  // ── SHOW RESULT ──
+  async function showResult() {
+    const origUrl = URL.createObjectURL(originalBlob);
+    const resUrl = URL.createObjectURL(resultBlob);
+
+    const origImg = document.getElementById('originalDisplay');
+    const resImg = document.getElementById('resultDisplay');
+
+    // Get dimensions
+    const img = new Image();
+    await new Promise((res) => { img.onload = res; img.src = origUrl; });
+
+    origImg.src = origUrl;
+    resImg.src = resUrl;
+
+    document.getElementById('resultMeta').textContent = `${img.width} × ${img.height} px · PNG`;
+
+    // Init slider
+    sliderPos = 0.5;
+    updateSlider();
+  }
+
+  // ── COMPARISON SLIDER ──
+  const container = document.getElementById('comparisonContainer');
+  const overlay = document.getElementById('compOverlay');
+  const sliderLine = document.getElementById('sliderLine');
+  const sliderHandle = document.getElementById('sliderHandle');
+
+  function updateSlider() {
+    const pct = (sliderPos * 100) + '%';
+    overlay.style.clipPath = `inset(0 ${100 - sliderPos * 100}% 0 0)`;
+    sliderLine.style.left = pct;
+    sliderHandle.style.left = pct;
+  }
+
+  function getSliderPos(e) {
+    const rect = container.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }
+
+  container.addEventListener('mousedown', e => { isDragging = true; sliderPos = getSliderPos(e); updateSlider(); });
+  container.addEventListener('touchstart', e => { isDragging = true; sliderPos = getSliderPos(e); updateSlider(); }, { passive: true });
+  window.addEventListener('mousemove', e => { if (isDragging) { sliderPos = getSliderPos(e); updateSlider(); } });
+  window.addEventListener('touchmove', e => { if (isDragging) { sliderPos = getSliderPos(e); updateSlider(); } }, { passive: true });
+  window.addEventListener('mouseup', () => isDragging = false);
+  window.addEventListener('touchend', () => isDragging = false);
+
+  // ── BACKGROUND REPLACEMENT ──
+  window.setBg = async function(bg, el) {
+    document.querySelectorAll('.bg-swatch').forEach(s => s.classList.remove('active'));
+    el.classList.add('active');
+    currentBg = bg;
+    await applyBg(bg);
+  };
+
+  window.setCustomBg = async function(color) {
+    document.querySelectorAll('.bg-swatch').forEach(s => s.classList.remove('active'));
+    document.getElementById('customColorSwatch').classList.add('active');
+    document.getElementById('customColorSwatch').style.background = color;
+    currentBg = color;
+    await applyBg(color);
+  };
+
+  async function applyBg(bg) {
+    if (bg === 'transparent') {
+      resultBlob = resultBlobTransparent;
+    } else {
+      const img = new Image();
+      const url = URL.createObjectURL(resultBlobTransparent);
+      await new Promise(r => { img.onload = r; img.src = url; });
+
+      const canvas = document.getElementById('exportCanvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+
+      URL.revokeObjectURL(url);
+
+      resultBlob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    }
+
+    const resImg = document.getElementById('resultDisplay');
+    if (resImg.src.startsWith('blob:')) URL.revokeObjectURL(resImg.src);
+    resImg.src = URL.createObjectURL(resultBlob);
+  }
+
+  // ── DOWNLOAD ──
+  window.downloadResult = function() {
+    const url = URL.createObjectURL(resultBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'clearcut-result.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // ── RESET ──
+  window.resetAll = function() {
+    workspace.classList.remove('active');
+    loadingScreen.classList.remove('active');
+    resultView.classList.remove('active');
+    heroSection.style.display = 'block';
+    fileInput.value = '';
+    progressBar.style.width = '0%';
+    progressPct.textContent = '0 %';
+    originalBlob = null;
+    resultBlob = null;
+    resultBlobTransparent = null;
+    currentBg = 'transparent';
+    document.querySelectorAll('.bg-swatch').forEach(s => s.classList.remove('active'));
+    document.querySelector('.bg-swatch.checker').classList.add('active');
+  };
+</script>
+</body>
+</html>
