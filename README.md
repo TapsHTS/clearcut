@@ -1,0 +1,2 @@
+# clearcut
+clearcut-bg-remover
